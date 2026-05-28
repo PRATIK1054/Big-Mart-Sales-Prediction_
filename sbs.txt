@@ -1,0 +1,65 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import joblib
+from sklearn.preprocessing import LabelEncoder
+import pickle
+
+
+
+# Streamlit page setup
+st.set_page_config(page_title="Big Mart Sales Predictor", layout="wide")
+st.title("🏪 Big Mart Sales Prediction App")
+
+# Upload CSV
+uploaded_file = st.file_uploader("📁 Upload Test CSV File (e.g., Test_u94Q5KV.csv)", type=['csv'])
+
+if uploaded_file:
+    test_data = pd.read_csv(uploaded_file)
+    st.subheader("🔍 Uploaded Data Preview")
+    st.dataframe(test_data.head())
+
+    # 🧹 Step 1: Handle missing values
+    test_data['Item_Weight'].fillna(test_data['Item_Weight'].mean(), inplace=True)
+    mode_outlet_size = test_data.pivot_table(values='Outlet_Size', columns='Outlet_Type', aggfunc=lambda x: x.mode()[0])
+    missing_vals = test_data['Outlet_Size'].isnull()
+    test_data.loc[missing_vals, 'Outlet_Size'] = test_data.loc[missing_vals, 'Outlet_Type'].apply(lambda x: mode_outlet_size[x])
+    test_data['Item_Visibility'].replace(0, test_data['Item_Visibility'].mean(), inplace=True)
+
+    # 🏷️ Step 2: Label Encoding
+    encoder = LabelEncoder()
+    cat_cols = ['Item_Fat_Content', 'Outlet_Identifier', 'Outlet_Size', 'Outlet_Location_Type', 'Outlet_Type','Item_Type', 'Item_Identifier']
+    for col in cat_cols:
+        if test_data[col].dtype == 'object' or test_data[col].dtype.name == 'category':
+            test_data[col] = encoder.fit_transform(test_data[col])
+
+    # ✅ Step 3: Load model and feature names
+    try:
+        model = joblib.load("xgb_model.pkl")
+        feature_names = joblib.load("model_features.pkl")
+    except FileNotFoundError:
+        st.error("❌ Could not find `xgb_model.pkl` or `model_features.pkl` in the same folder.")
+        st.stop()
+
+    # 🧠 Step 4: Align test data with training features
+    try:
+        X_test = test_data[feature_names]
+    except KeyError as e:
+        st.error(f"❌ Feature mismatch. Missing column: {e}")
+        st.stop()
+
+    # 🔮 Step 5: Make predictions
+    predictions = model.predict(X_test)
+    test_data['Predicted_Sales'] = predictions
+
+    # 📊 Step 6: Show and export results
+    st.subheader("📦 Predicted Sales")
+    st.dataframe(test_data[['Item_Identifier', 'Predicted_Sales']])
+
+    # 💾 Download button
+    st.download_button(
+        label="📥 Download Predicted Results as CSV",
+        data=test_data.to_csv(index=False).encode('utf-8'),
+        file_name="bigmart_predicted_sales.csv",
+        mime="text/csv"
+    )

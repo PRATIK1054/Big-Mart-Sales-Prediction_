@@ -1,0 +1,9 @@
+.venv/
+BMenv/
+__pycache__/
+*.py[cod]
+*.log
+.streamlit/secrets.toml
+streamlit_app_check.png
+.DS_Store
+Thumbs.db
